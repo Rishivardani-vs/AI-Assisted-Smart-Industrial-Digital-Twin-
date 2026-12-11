@@ -1,0 +1,90 @@
+
+#include <xc.h>
+#include <stdio.h>
+
+#define _XTAL_FREQ 20000000
+
+// Configuration
+#pragma config FOSC = HS
+#pragma config WDTE = OFF
+#pragma config PWRTE = ON
+#pragma config BOREN = ON
+#pragma config LVP = OFF
+#pragma config CPD = OFF
+#pragma config WRT = OFF
+#pragma config CP = OFF
+
+void ADC_Init(void)
+{
+    ADCON0 = 0x41;
+    ADCON1 = 0x80;
+}
+
+unsigned int ADC_Read(unsigned char channel)
+{
+    ADCON0 &= 0xC5;
+    ADCON0 |= (channel << 3);
+
+    __delay_ms(2);
+
+    GO_nDONE = 1;
+    while(GO_nDONE);
+
+    return ((ADRESH << 8) + ADRESL);
+}
+
+void UART_Init(void)
+{
+    TRISC6 = 0;
+    TRISC7 = 1;
+
+    SPBRG = 31;       // 9600 baud at 20 MHz
+    BRGH = 1;
+    SYNC = 0;
+    SPEN = 1;
+    TXEN = 1;
+}
+
+void UART_Send(char data)
+{
+    while(!TXIF);
+    TXREG = data;
+}
+
+void UART_String(const char *text)
+{
+    while(*text)
+    {
+        UART_Send(*text++);
+    }
+}
+
+void main(void)
+{
+    unsigned int temperature;
+    unsigned int vibration;
+    char buffer[50];
+
+    TRISA = 0xFF;
+    TRISB = 0xFF;
+
+    ADC_Init();
+    UART_Init();
+
+    while(1)
+    {
+        // Read temperature sensor on AN0
+        temperature = ADC_Read(0);
+
+        // Read vibration sensor on AN1
+        vibration = ADC_Read(1);
+
+        sprintf(buffer,
+                "Temperature_ADC:%u,Vibration_ADC:%u\r\n",
+                temperature, vibration);
+
+        UART_String(buffer);
+
+        __delay_ms(1000);
+    }
+}
